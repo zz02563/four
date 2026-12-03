@@ -9,7 +9,7 @@
  *   getRepair(id)        : Promise<Repair | null>
  *   createRepair(input)  : Promise<Repair>
  *   updateStatus(id, s)  : Promise<Repair | null>
- *   saveSuggestions(id, list) : Promise<Repair | null>   // b-data 阶段仍为临时实现，b-ai 换真实接口
+ *   generateSuggestions(id)  : Promise<{advice, saved, cached}>  // b-ai 接入真实 AI
  *
  * 所有请求都带登录 cookie，未登录时接口返回 401，页面据此提示“请先登录”。
  */
@@ -122,18 +122,34 @@ export async function updateStatus(id: string, status: RepairStatus): Promise<Re
   }
 }
 
-/** b-data 阶段：AI 建议还没接真实服务，先保留“本页可见”的临时效果，b-ai 会替换 */
-const pendingSuggestions = new Map<string, string[]>()
-
-export async function saveSuggestions(id: string, suggestions: string[]): Promise<Repair | null> {
-  const repair = await getRepair(id)
-  if (!repair) return null
-  pendingSuggestions.set(id, suggestions)
-  return { ...repair, suggestions }
+export type AdviceResult = {
+  advice: string[]
+  saved: boolean
+  cached?: boolean
 }
 
-export function readPendingSuggestions(id: string): string[] {
-  return pendingSuggestions.get(id) ?? []
+/**
+ * 生成排查建议（真实 AI 服务）。
+ * 特殊处理 500 + ADVICE_SAVE_FAILED：建议已生成但没保存，调用方要据此提示“未保存成功”。
+ */
+export async function generateSuggestions(id: string): Promise<AdviceResult> {
+  const res = await fetch(`/api/repairs/${encodeURIComponent(id)}/advice`, { method: 'POST' })
+  let data: any = null
+  try {
+    data = await res.json()
+  } catch {
+    // 空响应
+  }
+
+  if (res.ok) {
+    return { advice: data.advice as string[], saved: true, cached: Boolean(data.cached) }
+  }
+
+  if (res.status === 500 && data?.code === 'ADVICE_SAVE_FAILED' && Array.isArray(data.advice)) {
+    return { advice: data.advice as string[], saved: false }
+  }
+
+  throw new ApiError(res.status, data?.error ?? `生成建议失败（${res.status}）`)
 }
 
 /** 页面顶部登录状态用；未登录返回 null */
