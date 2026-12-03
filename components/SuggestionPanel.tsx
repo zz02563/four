@@ -1,36 +1,48 @@
 'use client'
 
-import { useState } from 'react'
-import { saveSuggestions } from '@/lib/store'
-import type { Repair } from '@/lib/types'
+// components/SuggestionPanel.tsx
+// 页面由 A 负责，B 在 b-ai 只替换“生成按钮”背后的数据来源：
+// 原来用本地模拟结果，现在调用 POST /api/repairs/:id/advice（真实生成并保存）。
+// 布局、文案层次与交互设计保持 A 的版本。
 
-function mockSuggestions(repair: Repair): string[] {
-  const device = repair.device || '设备'
-  return [
-    `先检查${device}的电源与连接线是否松动，确认指示灯是否正常，并尝试断电 10 秒后重新上电。`,
-    `确认${device}当前的任务队列或报错提示，记录提示原文；若队列有堆积，先清理未完成任务再重试一次。`,
-    `若以上步骤无效，请不要自行拆机，把报修编号 ${repair.id} 和报错原文补充到报修记录，等待专业维修人员处理。`,
-  ]
-}
+import { useEffect, useState } from 'react'
+import { generateSuggestions } from '@/lib/store'
+import type { Repair } from '@/lib/types'
 
 export default function SuggestionPanel({ repair, onChanged }: { repair: Repair; onChanged: () => void }) {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [localAdvice, setLocalAdvice] = useState<string[]>(repair.suggestions ?? [])
+  const [unsaved, setUnsaved] = useState(false)
 
-  const suggestions = repair.suggestions ?? []
+  const suggestions = localAdvice
+
+  useEffect(() => {
+    setLocalAdvice(repair.suggestions ?? [])
+    setUnsaved(false)
+  }, [repair.suggestions])
 
   async function generate() {
     if (loading) return
     setError('')
+    setUnsaved(false)
     setLoading(true)
     try {
-      await new Promise((resolve) => setTimeout(resolve, 1200))
-      const result = mockSuggestions(repair)
-      const saved = await saveSuggestions(repair.id, result)
-      if (!saved) throw new Error('save failed')
-      onChanged()
-    } catch {
-      setError('暂时无法获取建议，可稍后重试；原报修内容和已有建议不受影响。')
+      const result = await generateSuggestions(repair.id)
+      setLocalAdvice(result.advice)
+      if (!result.saved) {
+        setUnsaved(true)
+      } else {
+        onChanged()
+      }
+    } catch (err) {
+      if (err instanceof Error && err.message.includes('正在生成')) {
+        setError('正在生成，请稍候；生成过程中请勿重复点击。')
+      } else if (err instanceof Error && err.message.includes('未登录')) {
+        setError('未登录或登录已过期，无法生成建议。')
+      } else {
+        setError('暂时无法获取建议，可稍后重试；原报修内容和已有建议不受影响。')
+      }
     } finally {
       setLoading(false)
     }
@@ -41,12 +53,7 @@ export default function SuggestionPanel({ repair, onChanged }: { repair: Repair;
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <p className="text-sm font-semibold text-slate-800">排查建议</p>
-          <p className="mt-0.5 text-xs text-slate-500">
-            根据本单的设备与故障描述生成三条建议，仅供参考
-            <span className="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-700">
-              当前为模拟结果
-            </span>
-          </p>
+          <p className="mt-0.5 text-xs text-slate-500">根据本单的设备与故障描述生成三条建议，仅供参考</p>
         </div>
         <button
           onClick={generate}
@@ -57,7 +64,7 @@ export default function SuggestionPanel({ repair, onChanged }: { repair: Repair;
               : 'bg-slate-900 text-white hover:bg-slate-800'
           }`}
         >
-          {loading ? '正在生成…' : suggestions.length > 0 ? '重新生成建议' : '获取排查建议'}
+          {loading ? '正在生成…' : suggestions.length > 0 ? '重新查看建议' : '获取排查建议'}
         </button>
       </div>
 
@@ -79,7 +86,10 @@ export default function SuggestionPanel({ repair, onChanged }: { repair: Repair;
       {!loading && suggestions.length > 0 && (
         <ol className="mt-3 space-y-2">
           {suggestions.map((text, index) => (
-            <li key={index} className="flex gap-2 rounded-lg bg-white px-3 py-2.5 text-xs leading-5 text-slate-600 ring-1 ring-slate-200">
+            <li
+              key={index}
+              className="flex gap-2 rounded-lg bg-white px-3 py-2.5 text-xs leading-5 text-slate-600 ring-1 ring-slate-200"
+            >
               <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-blue-100 text-[10px] font-semibold text-blue-700">
                 {index + 1}
               </span>
@@ -87,6 +97,12 @@ export default function SuggestionPanel({ repair, onChanged }: { repair: Repair;
             </li>
           ))}
         </ol>
+      )}
+
+      {unsaved && (
+        <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-800 ring-1 ring-amber-200">
+          建议已生成，但没有保存成功；刷新后这些建议会消失，请稍后重试。
+        </p>
       )}
 
       {!loading && suggestions.length === 0 && !error && (
