@@ -24,8 +24,8 @@
 | 同组可见 | B 登录后读取列表 | 能看到 A 提交的 BX-20261203-001 / 002，也能改状态 | 通过 |
 | 服务端身份校验 | 未登录请求 `/api/repairs`、`/api/repairs/{id}`、`/api/repairs/{id}/advice` | 均返回 401，不泄露数据 | 通过 |
 | 编号生成 | 页面提交两次 | 服务端生成 `BX-日期-序号`，未出现重复，前端无法指定编号 | 通过 |
-| AI 建议 | 详情页点“获取排查建议” | 当前未配置 `AI_BASE_URL / AI_API_KEY / AI_MODEL`，接口按设计返回 503，页面提示“暂时无法获取建议，可稍后重试”，原报修内容不受影响 | 未通过（缺模型 key，配置后需复测） |
-| 建议保存 | 生成成功后重复点击 | 未测（依赖上一项先成功） | 未测 |
+| AI 建议 | 详情页点“获取排查建议” | 接入火山方舟 `doubao-seed-2-1-pro`（关闭深度思考）：BX-20261203-003 生成三条中文建议，约 5 秒返回，内容含“勿带电拆机 / 请断电报修，交由专业人员处理”等安全约束；未配置 key 时返回 503 且页面提示可重试 | 通过（本地以生产构建 + 相同环境变量实测；线上待点一次确认） |
+| 建议保存 | 生成后刷新页面、再次点击 | 刷新后三条建议仍在（读自 `repairs.ai_advice`），再次点击直接复用、不重复调用模型 | 通过 |
 
 ## 三、A 页面侧自测
 
@@ -47,10 +47,11 @@
 | Supabase 项目 | four（组织 end，ref vozaxcyiswoggounxape） | ap-southeast-1 |
 | Vercel 环境变量 | `NEXT_PUBLIC_SUPABASE_URL`、`NEXT_PUBLIC_SUPABASE_ANON_KEY` | Production + Preview，已生效 |
 | 框架预设 | Next.js | 原为 Other，导致构建报“No Output Directory named public”，已修正 |
-| AI 三个变量 | 未配置 | 需要 AI_BASE_URL / AI_API_KEY / AI_MODEL 后复测建议功能 |
+| AI 变量 | `AI_BASE_URL=https://ark.cn-beijing.volces.com/api/v3`、`AI_MODEL=doubao-seed-2-1-pro-260915`、`AI_DISABLE_THINKING=1`、`AI_API_KEY`（仅服务端） | Production + Preview，已生效 |
+| AI 适配 | 关闭“深度思考”后约 5 秒出结果 | 开思考链时一次生成超过 40 秒，会撞上 Vercel 函数超时，故加 `thinking.type=disabled`，路由声明 `maxDuration=30` |
 
 ## 五、已知问题与后续
 
 1. 首页提交成功后列表不自动刷新，需手动刷新或切换筛选才能看到新单（A 页面行为，非数据问题）。
-2. AI 建议依赖外部模型服务，未配置 key 时按钮返回 503 提示，属预期降级；配置后需重跑“二、AI 建议 / 建议保存”两项。
+2. AI 建议已接火山方舟，key 只在 Vercel 服务端环境变量里；模型额度用尽或欠费时会返回 503 并提示重试，不影响报修数据。
 3. BX-20261203-001 的办公区为“行政楼301”（不在页面下拉选项内，是接口直连测试时写入），如需演示数据整齐可在 Table Editor 删除这一条。
