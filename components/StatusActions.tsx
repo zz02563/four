@@ -13,17 +13,19 @@ export default function StatusActions({ repair, onChanged }: { repair: Repair; o
     setMessage(null)
   }, [repair.status])
 
-  function advance() {
+  async function advance() {
     const next = nextStatus(repair.status)
-    if (!next) return
+    if (!next || busy) return
     setBusy(true)
+    setMessage(null)
     try {
-      const updated = updateStatus(repair.id, next)
-      if (!updated) throw new Error('not found')
-      setMessage({ type: 'ok', text: `状态已更新为“${STATUS_META[next].label}”` })
+      const updated = await updateStatus(repair.id, next)
+      if (!updated) throw new Error('这条报修已不存在或无权修改')
+      setMessage({ type: 'ok', text: `状态已更新为“${STATUS_META[next].label}”，同组另一位账号刷新即可看到` })
       onChanged()
-    } catch {
-      setMessage({ type: 'error', text: '状态更新失败，请刷新后重试' })
+    } catch (err) {
+      const text = err instanceof Error ? err.message : '状态更新失败，请刷新后重试'
+      setMessage({ type: 'error', text: text.includes('未登录') ? '未登录，无法修改状态' : text })
     } finally {
       setBusy(false)
     }

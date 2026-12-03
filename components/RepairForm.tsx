@@ -11,12 +11,13 @@ const EMPTY: RepairInput = { reporter: '', area: '', device: '', description: ''
 export default function RepairForm() {
   const [form, setForm] = useState<RepairInput>(EMPTY)
   const [errors, setErrors] = useState<Errors>({})
-  const [notice, setNotice] = useState('')
+  const [notice, setNotice] = useState<{ type: 'ok' | 'error'; text: string } | null>(null)
+  const [submitting, setSubmitting] = useState(false)
 
   function update<K extends keyof RepairInput>(key: K, value: RepairInput[K]) {
     setForm((prev) => ({ ...prev, [key]: value }))
     setErrors((prev) => ({ ...prev, [key]: undefined }))
-    setNotice('')
+    setNotice(null)
   }
 
   function validate(): boolean {
@@ -30,13 +31,30 @@ export default function RepairForm() {
     return Object.keys(next).length === 0
   }
 
-  function submit(e: React.FormEvent) {
+  async function submit(e: React.FormEvent) {
     e.preventDefault()
-    if (!validate()) return
-    const created = createRepair(form)
-    setForm(EMPTY)
-    setErrors({})
-    setNotice(`已提交，报修编号 ${created.id}。当前为演示数据，仅保存在本浏览器。`)
+    if (!validate() || submitting) return
+
+    setSubmitting(true)
+    setNotice(null)
+    try {
+      const created = await createRepair(form)
+      setForm(EMPTY)
+      setErrors({})
+      setNotice({ type: 'ok', text: `已提交，报修编号 ${created.id}。同组另一名账号刷新后即可看到这条报修。` })
+    } catch (err) {
+      const message = err instanceof Error ? err.message : '提交失败，请稍后重试'
+      if (message.includes('未登录')) {
+        setNotice({ type: 'error', text: '未登录，无法提交；请先登录测试账号。' })
+      } else if (message.includes('请填写')) {
+        // 服务端也会校验一次，按字段回填到对应提示
+        setNotice({ type: 'error', text: message })
+      } else {
+        setNotice({ type: 'error', text: `提交失败：${message}` })
+      }
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   const fieldClass = (key: keyof RepairInput) =>
@@ -113,14 +131,21 @@ export default function RepairForm() {
 
       <button
         type="submit"
-        className="w-full rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700 active:bg-blue-800"
+        disabled={submitting}
+        className="w-full rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700 active:bg-blue-800 disabled:cursor-not-allowed disabled:bg-blue-300"
       >
-        提交报修
+        {submitting ? '正在提交…' : '提交报修'}
       </button>
 
       {notice && (
-        <p className="rounded-lg bg-emerald-50 px-3 py-2 text-xs leading-5 text-emerald-700 ring-1 ring-emerald-200">
-          {notice}
+        <p
+          className={`rounded-lg px-3 py-2 text-xs leading-5 ring-1 ${
+            notice.type === 'ok'
+              ? 'bg-emerald-50 text-emerald-700 ring-emerald-200'
+              : 'bg-red-50 text-red-700 ring-red-200'
+          }`}
+        >
+          {notice.text}
         </p>
       )}
     </form>

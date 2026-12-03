@@ -43,10 +43,12 @@ docs/
 
 ## 页面与数据的分界
 
-页面只调用 `lib/store.ts` 的五个函数，B 换实现即可，页面无需改动：
+页面只调用 `lib/store.ts` 的五个函数。
+
+B 在 `b-data` 分支接入真实数据后发现：数据在服务器上，读取必须等待网络返回，因此这五个函数**由同步改为异步**（返回 Promise），页面调用处相应加了 `await`；布局与交互设计未改。变更明细见 `docs/b-data.md` 第二节。
 
 ```
-listRepairs() / getRepair(id) / createRepair(input) / updateStatus(id, status) / saveSuggestions(id, list)
+listRepairs(status?) / getRepair(id) / createRepair(input) / updateStatus(id, status) / saveSuggestions(id, list)
 ```
 
 ## 分支与交付流程

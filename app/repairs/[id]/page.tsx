@@ -5,7 +5,7 @@ import { useParams } from 'next/navigation'
 import { useCallback, useEffect, useState } from 'react'
 import StatusActions from '@/components/StatusActions'
 import SuggestionPanel from '@/components/SuggestionPanel'
-import { getRepair, subscribe } from '@/lib/store'
+import { getRepair } from '@/lib/store'
 import { formatTime, type Repair } from '@/lib/types'
 
 export default function RepairDetailPage() {
@@ -13,22 +13,48 @@ export default function RepairDetailPage() {
   const id = decodeURIComponent(Array.isArray(params.id) ? params.id[0] : params.id ?? '')
   const [repair, setRepair] = useState<Repair | null>(null)
   const [loaded, setLoaded] = useState(false)
+  const [error, setError] = useState('')
 
-  const refresh = useCallback(() => {
-    setRepair(getRepair(id))
-    setLoaded(true)
+  const refresh = useCallback(async () => {
+    try {
+      setRepair(await getRepair(id))
+      setError('')
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '读取详情失败')
+    } finally {
+      setLoaded(true)
+    }
   }, [id])
 
   useEffect(() => {
-    refresh()
-    return subscribe(refresh)
+    void refresh()
   }, [refresh])
+
+  if (error) {
+    return (
+      <main className="mx-auto w-full max-w-3xl px-4 py-16 text-center sm:px-6">
+        <p className="text-base font-semibold text-slate-800">{error}</p>
+        {error.includes('未登录') ? (
+          <Link href="/login" className="mt-6 inline-block rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white">
+            去登录
+          </Link>
+        ) : (
+          <button
+            onClick={() => void refresh()}
+            className="mt-6 inline-block rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700"
+          >
+            重试
+          </button>
+        )}
+      </main>
+    )
+  }
 
   if (loaded && !repair) {
     return (
       <main className="mx-auto w-full max-w-3xl px-4 py-16 text-center sm:px-6">
         <p className="text-base font-semibold text-slate-800">没有找到这条报修</p>
-        <p className="mt-2 text-sm text-slate-500">可能编号不正确，或演示数据已被清空。</p>
+        <p className="mt-2 text-sm text-slate-500">可能编号不正确，或这条报修已被删除。</p>
         <Link href="/" className="mt-6 inline-block rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white">
           返回列表
         </Link>
@@ -83,7 +109,7 @@ export default function RepairDetailPage() {
       </div>
 
       <p className="mt-4 text-center text-[11px] text-slate-400">
-        页面由 A 负责，数据与 AI 服务由 B 接入；当前为演示数据。
+        页面由 A 负责，数据与 AI 服务由 B 接入；本单数据保存在本组共享数据库中。
       </p>
     </main>
   )
