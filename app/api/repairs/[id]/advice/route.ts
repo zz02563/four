@@ -11,6 +11,9 @@ import { NextResponse } from 'next/server'
 import { getCurrentUser } from '@/lib/supabase/server'
 import { generateAdvice } from '@/lib/ai'
 
+// AI 生成可能需要几秒，显式声明函数最长执行时间（Vercel 默认 10s 会掐断）
+export const maxDuration = 30
+
 const cooldown = new Map<string, number>()
 const COOLDOWN_MS = 5_000
 

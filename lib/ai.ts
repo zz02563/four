@@ -40,6 +40,11 @@ export async function generateAdvice(device: string, faultDesc: string): Promise
           { role: 'system', content: SYSTEM_PROMPT },
           { role: 'user', content: `设备：${device}\n故障描述：${faultDesc}\n请给出三条排查建议。` },
         ],
+        // 火山方舟等支持“深度思考”的模型：关掉思考链，否则一次生成要 40 秒以上，
+        // 会撞上 Vercel 函数超时。模型不支持该字段时把 AI_DISABLE_THINKING 置 0 即可。
+        ...(process.env.AI_DISABLE_THINKING === '1'
+          ? { thinking: { type: 'disabled' as const } }
+          : {}),
       }),
       signal: AbortSignal.timeout(25_000),
     })
