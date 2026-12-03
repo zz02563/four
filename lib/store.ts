@@ -1,123 +1,152 @@
 /**
- * 演示数据层（A 的临时实现）
+ * 数据层（B 的实现）—— 替换 A 的演示版 store，函数名保持一致，但改为异步。
  * ---------------------------------------------------------
- * 这里只用于 A 在没有接上 B 的 Supabase 之前，验证页面显示与交互。
- * 数据存在浏览器 localStorage，只对本机本浏览器可见，**不是共享数据库**。
+ * 为什么改成异步：真实数据在 Supabase 服务器上，必须等请求返回，
+ * 不能像 localStorage 那样同步读取。页面调用处相应加了 await（见 PR 说明）。
  *
- * 与 B 的接口约定（B 接真实数据时只需替换本文件的内部实现，函数签名不变）：
- *   listRepairs(): Repair[]
- *   getRepair(id: string): Repair | null
- *   createRepair(input: RepairInput): Repair
- *   updateStatus(id: string, status: RepairStatus): Repair | null
- *   saveSuggestions(id: string, suggestions: string[]): Repair | null
+ * 约定变更（已写入 docs/b-data.md 并通知 A）：
+ *   listRepairs(status?) : Promise<Repair[]>
+ *   getRepair(id)        : Promise<Repair | null>
+ *   createRepair(input)  : Promise<Repair>
+ *   updateStatus(id, s)  : Promise<Repair | null>
+ *   saveSuggestions(id, list) : Promise<Repair | null>   // b-data 阶段仍为临时实现，b-ai 换真实接口
+ *
+ * 所有请求都带登录 cookie，未登录时接口返回 401，页面据此提示“请先登录”。
  */
 import type { Repair, RepairInput, RepairStatus } from './types'
 
-const KEY = 'smart-repair-demo-v1'
-const EVENT = 'smart-repair-demo-change'
-const GROUP = '第四组'
-
-function seed(): Repair[] {
-  return [
-    {
-      id: 'BX-20261201-001',
-      reporter: '张三',
-      area: '总部A座',
-      device: '打印机',
-      description: '发送打印任务后没有反应，打印队列一直显示等待。',
-      status: 'processing',
-      createdAt: '2026-12-01T09:24:00+08:00',
-      group: GROUP,
-      suggestions: [],
-      demo: true,
-    },
-    {
-      id: 'BX-20261201-002',
-      reporter: '李四',
-      area: '客服中心',
-      device: '办公电脑',
-      description: '开机后屏幕闪烁，接投影仪时无信号。',
-      status: 'pending',
-      createdAt: '2026-12-01T14:05:00+08:00',
-      group: GROUP,
-      suggestions: [],
-      demo: true,
-    },
-  ]
+type Row = {
+  id: string
+  reporter_name: string
+  office_area: string
+  device: string
+  fault_desc: string
+  status: RepairStatus
+  created_at: string
+  group_code: string
+  ai_advice: string[] | null
 }
 
-function read(): Repair[] {
-  if (typeof window === 'undefined') return []
-  try {
-    const raw = window.localStorage.getItem(KEY)
-    if (!raw) {
-      const data = seed()
-      window.localStorage.setItem(KEY, JSON.stringify(data))
-      return data
-    }
-    const parsed = JSON.parse(raw)
-    return Array.isArray(parsed) ? (parsed as Repair[]) : []
-  } catch {
-    return []
+function toRepair(row: Row): Repair {
+  return {
+    id: row.id,
+    reporter: row.reporter_name,
+    area: row.office_area,
+    device: row.device,
+    description: row.fault_desc,
+    status: row.status,
+    createdAt: row.created_at,
+    group: row.group_code,
+    suggestions: Array.isArray(row.ai_advice) ? row.ai_advice : [],
   }
 }
 
-function write(data: Repair[]) {
-  if (typeof window === 'undefined') return
-  window.localStorage.setItem(KEY, JSON.stringify(data))
-  window.dispatchEvent(new Event(EVENT))
+export class ApiError extends Error {
+  status: number
+  constructor(status: number, message: string) {
+    super(message)
+    this.status = status
+  }
 }
 
-export function listRepairs(): Repair[] {
-  return read().sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
+async function request<T>(url: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(url, {
+    ...init,
+    headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
+    cache: 'no-store',
+  })
+
+  let data: any = null
+  try {
+    data = await res.json()
+  } catch {
+    // 空响应体
+  }
+
+  if (!res.ok) {
+    throw new ApiError(res.status, data?.error ?? `请求失败（${res.status}）`)
+  }
+  return data as T
 }
 
-export function getRepair(id: string): Repair | null {
-  return read().find((item) => item.id === id) ?? null
+export async function listRepairs(status: 'all' | RepairStatus = 'all'): Promise<Repair[]> {
+  const data = await request<{ items: Row[] }>(`/api/repairs?status=${status}`)
+  return data.items.map(toRepair)
 }
 
-export function createRepair(input: RepairInput): Repair {
-  const data = read()
-  const now = new Date()
-  const datePart = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(
-    now.getDate(),
-  ).padStart(2, '0')}`
-  const seq = String(data.length + 1).padStart(3, '0')
-  const repair: Repair = {
-    id: `BX-${datePart}-${seq}`,
+export async function getRepair(id: string): Promise<Repair | null> {
+  try {
+    const data = await request<{ item: Row }>(`/api/repairs/${encodeURIComponent(id)}`)
+    return toRepair(data.item)
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 404) return null
+    throw e
+  }
+}
+
+export async function createRepair(input: RepairInput): Promise<Repair> {
+  const data = await request<{ item: { id: string } }>('/api/repairs', {
+    method: 'POST',
+    body: JSON.stringify({
+      reporter: input.reporter,
+      area: input.area,
+      device: input.device,
+      description: input.description,
+    }),
+  })
+
+  // 新建接口只回编号；其余字段以本地输入为准，避免多一次往返
+  return {
+    id: data.item.id,
     reporter: input.reporter.trim(),
     area: input.area,
     device: input.device.trim(),
     description: input.description.trim(),
     status: 'pending',
-    createdAt: now.toISOString(),
-    group: GROUP,
+    createdAt: new Date().toISOString(),
+    group: '第四组',
     suggestions: [],
   }
-  write([repair, ...data])
-  return repair
 }
 
-export function updateStatus(id: string, status: RepairStatus): Repair | null {
-  const data = read()
-  const target = data.find((item) => item.id === id)
-  if (!target) return null
-  target.status = status
-  write(data)
-  return target
+export async function updateStatus(id: string, status: RepairStatus): Promise<Repair | null> {
+  try {
+    const data = await request<{ item: { id: string; status: RepairStatus; updated_at: string } }>(
+      `/api/repairs/${encodeURIComponent(id)}`,
+      { method: 'PATCH', body: JSON.stringify({ status }) },
+    )
+    return await getRepair(data.item.id)
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 404) return null
+    throw e
+  }
 }
 
-export function saveSuggestions(id: string, suggestions: string[]): Repair | null {
-  const data = read()
-  const target = data.find((item) => item.id === id)
-  if (!target) return null
-  target.suggestions = suggestions
-  write(data)
-  return target
+/** b-data 阶段：AI 建议还没接真实服务，先保留“本页可见”的临时效果，b-ai 会替换 */
+const pendingSuggestions = new Map<string, string[]>()
+
+export async function saveSuggestions(id: string, suggestions: string[]): Promise<Repair | null> {
+  const repair = await getRepair(id)
+  if (!repair) return null
+  pendingSuggestions.set(id, suggestions)
+  return { ...repair, suggestions }
 }
 
-export function subscribe(listener: () => void): () => void {
-  if (typeof window === 'undefined') return () => {}
-  window.addEventListener(EVENT, listener)
-  return () => window.removeEventListener(EVENT, listener)
+export function readPendingSuggestions(id: string): string[] {
+  return pendingSuggestions.get(id) ?? []
+}
+
+/** 页面顶部登录状态用；未登录返回 null */
+export async function getSessionUser(): Promise<{ email: string; displayName: string } | null> {
+  try {
+    const data = await request<{ user: { email: string; displayName: string } | null }>('/api/auth/me')
+    return data.user
+  } catch {
+    return null
+  }
+}
+
+/** 保留订阅接口：真实数据没有跨标签页本地事件，这里改为空实现，避免页面改导入 */
+export function subscribe(_listener: () => void): () => void {
+  return () => {}
 }

@@ -1,10 +1,11 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import AuthBar from '@/components/AuthBar'
 import RepairForm from '@/components/RepairForm'
 import RepairList from '@/components/RepairList'
 import StatusFilter from '@/components/StatusFilter'
-import { listRepairs, subscribe } from '@/lib/store'
+import { listRepairs } from '@/lib/store'
 import { STATUS_META, type Repair, type RepairStatus } from '@/lib/types'
 
 type Filter = 'all' | RepairStatus
@@ -12,12 +13,19 @@ type Filter = 'all' | RepairStatus
 export default function HomePage() {
   const [repairs, setRepairs] = useState<Repair[]>([])
   const [filter, setFilter] = useState<Filter>('all')
+  const [error, setError] = useState('')
 
-  const refresh = useCallback(() => setRepairs(listRepairs()), [])
+  const refresh = useCallback(async () => {
+    try {
+      setRepairs(await listRepairs())
+      setError('')
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '读取报修失败，请稍后重试')
+    }
+  }, [])
 
   useEffect(() => {
-    refresh()
-    return subscribe(refresh)
+    void refresh()
   }, [refresh])
 
   const counts = useMemo(() => {
@@ -42,11 +50,23 @@ export default function HomePage() {
           <p className="mt-1 text-sm text-slate-500">提交设备故障，跟踪处理进度，查看排查建议。</p>
         </div>
         <div className="flex items-center gap-2">
-          <span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-medium text-amber-700 ring-1 ring-amber-200">
-            演示数据 · 本机浏览器保存
-          </span>
+          <AuthBar />
         </div>
       </header>
+
+      {error && (
+        <div className="mb-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700 ring-1 ring-red-200">
+          {error}
+          {error.includes('未登录') && (
+            <>
+              {' '}
+              <a href="/login" className="font-semibold underline">
+                去登录
+              </a>
+            </>
+          )}
+        </div>
+      )}
 
       <div className="grid gap-6 lg:grid-cols-[380px_1fr]">
         <section className="h-fit rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -75,7 +95,7 @@ export default function HomePage() {
       </div>
 
       <footer className="mt-8 text-center text-xs text-slate-400">
-        A负责页面与上线 · B负责数据与AI · 当前页面使用临时演示数据，未连接共享数据库
+        A负责页面与上线 · B负责数据与AI · 数据保存在本组共享数据库中，同组两名账号可见
       </footer>
     </main>
   )

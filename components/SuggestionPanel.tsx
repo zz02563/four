@@ -26,7 +26,7 @@ export default function SuggestionPanel({ repair, onChanged }: { repair: Repair;
     try {
       await new Promise((resolve) => setTimeout(resolve, 1200))
       const result = mockSuggestions(repair)
-      const saved = saveSuggestions(repair.id, result)
+      const saved = await saveSuggestions(repair.id, result)
       if (!saved) throw new Error('save failed')
       onChanged()
     } catch {
