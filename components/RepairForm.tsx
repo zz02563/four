@@ -45,7 +45,7 @@ export default function RepairForm() {
     } catch (err) {
       const message = err instanceof Error ? err.message : '提交失败，请稍后重试'
       if (message.includes('未登录')) {
-        setNotice({ type: 'error', text: '未登录，无法提交；请先登录测试账号。' })
+        setNotice({ type: 'error', text: '未登录，无法提交；请先登录或注册。' })
       } else if (message.includes('请填写')) {
         // 服务端也会校验一次，按字段回填到对应提示
         setNotice({ type: 'error', text: message })
