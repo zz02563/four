@@ -34,12 +34,20 @@ export default function AuthBar() {
 
   if (!user) {
     return (
-      <Link
-        href="/login"
-        className="rounded-full bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-blue-700"
-      >
-        登录测试账号
-      </Link>
+      <span className="flex items-center gap-2">
+        <Link
+          href="/login"
+          className="rounded-full bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-blue-700"
+        >
+          登录
+        </Link>
+        <Link
+          href="/register"
+          className="rounded-full border border-blue-200 px-3.5 py-1.5 text-xs font-semibold text-blue-600 transition hover:bg-blue-50"
+        >
+          注册
+        </Link>
+      </span>
     )
   }
 

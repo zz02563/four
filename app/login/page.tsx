@@ -2,8 +2,7 @@
 
 // app/login/page.tsx
 // 负责人：B
-// 作用：两名测试用户的登录入口；登录后回到报修列表。
-// 只做登录，不做注册；测试账号由负责人在 Supabase 后台建好（见 supabase/03）。
+// 作用：登录入口；登录后回到报修列表。旁边提供“去注册”入口。
 
 import { useState } from 'react'
 import Link from 'next/link'
@@ -20,7 +19,7 @@ export default function LoginPage() {
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault()
     if (!email.trim() || !password) {
-      setMessage('请填写测试邮箱和密码')
+      setMessage('请填写邮箱和密码')
       return
     }
 
@@ -42,11 +41,11 @@ export default function LoginPage() {
       <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
         <p className="text-xs font-medium text-blue-600">办公设备报修</p>
         <h1 className="mt-1 text-xl font-bold text-slate-900">智能报修小助手</h1>
-        <p className="mt-1 text-sm text-slate-500">请使用本组测试账号登录，未登录无法查看或提交报修。</p>
+        <p className="mt-1 text-sm text-slate-500">未登录无法查看或提交报修；没有账号可先注册。</p>
 
         <form onSubmit={onSubmit} noValidate className="mt-6 space-y-4">
           <label className="block">
-            <span className="text-sm font-medium text-slate-700">测试邮箱</span>
+            <span className="text-sm font-medium text-slate-700">邮箱</span>
             <input
               type="email"
               value={email}
@@ -82,6 +81,11 @@ export default function LoginPage() {
         </form>
 
         <p className="mt-4 text-center text-xs text-slate-400">
+          没有账号？
+          <Link href="/register" className="text-blue-600 hover:underline">
+            注册新账号
+          </Link>
+          <span className="mx-2 text-slate-300">·</span>
           <Link href="/" className="text-blue-600 hover:underline">
             返回报修列表
           </Link>
